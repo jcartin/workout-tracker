@@ -1,0 +1,22 @@
+node_modules/
+dist/
+build/
+.local-data/
+
+# Personal workout note fixtures
+test/private/
+
+# Local deployment configuration and credentials
+infra/local/
+.env
+.env.*
+!.env.example
+.aws/
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.tfstate*
+.DS_Store
+workout-log-*.json

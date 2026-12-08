@@ -1,0 +1,58 @@
+@import "tailwindcss" source(none);
+@source "./session.js";
+@source "./main.tsx";
+
+@theme {
+  --color-mist: #e9e6e7;
+  --color-graphite: #5e5653;
+  --color-pewter: #7b7f8a;
+  --color-taupe: #ab978c;
+  --color-slate-blue: #6b7c98;
+  --color-slate-ink: #46566e;
+  --font-sans: "Avenir Next", system-ui, sans-serif;
+}
+
+@layer base {
+  body { @apply bg-mist font-sans text-stone-900 antialiased; }
+  main, footer { @apply mx-auto w-full max-w-4xl px-4 sm:px-8; }
+  main { @apply py-6 sm:py-10; }
+  footer { @apply border-t border-pewter/60 py-4 text-sm text-graphite; }
+  h1 { @apply mb-6 text-4xl leading-tight font-bold tracking-tight text-graphite sm:text-5xl; }
+  h2 { @apply mt-8 mb-3 text-xl font-bold tracking-tight text-graphite; }
+  section, details.card { @apply my-3 scroll-mt-16 rounded-2xl border border-pewter/60 bg-white p-4 wrap-anywhere sm:p-5; }
+  button { @apply min-h-11 cursor-pointer rounded-lg bg-slate-ink px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-graphite disabled:cursor-default disabled:opacity-50; }
+  :where(button, input, textarea, select, summary):focus-visible { @apply outline-2 outline-offset-2 outline-slate-ink; }
+  label { @apply inline-grid min-w-0 max-w-full gap-1.5 text-sm font-semibold text-graphite; }
+  input:not([type=checkbox]), textarea, select { @apply min-h-11 min-w-0 max-w-full rounded-lg border border-pewter bg-white px-3 py-2 text-base font-normal text-stone-900; }
+  select, summary { @apply cursor-pointer; }
+  textarea { @apply block w-full resize-y; }
+  input[type=number] { @apply w-20; }
+  summary { @apply py-2 text-sm font-semibold text-graphite; }
+  small { @apply block text-sm text-graphite; }
+  pre { @apply mt-2 font-sans text-sm whitespace-pre-wrap; }
+  form { @apply mt-3 rounded-xl bg-mist/60 p-3; }
+}
+
+@layer components {
+  .secondary { @apply border border-pewter/60 bg-white text-graphite hover:border-slate-blue hover:bg-mist; }
+  .row { @apply my-3 flex flex-wrap items-end gap-2; }
+  .name { @apply text-lg leading-snug font-bold tracking-tight text-graphite; }
+  .plan { @apply mt-1 text-sm whitespace-pre-line text-graphite; }
+  .cue { @apply text-sm whitespace-pre-line text-graphite; }
+  .tag { @apply me-2 text-xs font-bold tracking-wide text-slate-ink; }
+  .target { @apply mt-3 mb-1 border-l-4 border-taupe pl-2 font-bold text-graphite; }
+  .rest { @apply pl-2 text-sm italic text-graphite; }
+  .review { @apply grid gap-3 sm:grid-cols-2; }
+  .review > :is(span, small) { @apply sm:col-span-2; }
+  .check { @apply flex min-h-11 cursor-pointer items-center gap-2; }
+  .check input { @apply size-5 accent-slate-ink; }
+  .history { @apply border-b border-pewter/35 py-2 text-sm tabular-nums last:border-0; }
+  .chartrow { @apply my-3 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 text-sm tabular-nums sm:gap-4; }
+  .bar { @apply h-3 rounded-r-full bg-slate-blue; }
+  .warning { @apply my-3 rounded-lg border-l-4 border-amber-500 bg-amber-50 p-3 text-amber-950; }
+}
+
+@layer components {
+  .card-grip { @apply float-right ml-2 flex size-11 touch-none cursor-grab select-none items-center justify-center rounded-lg bg-transparent p-0 text-2xl text-graphite hover:bg-mist active:cursor-grabbing; }
+  .card-placeholder section { @apply border-dashed border-slate-blue bg-mist; }
+}

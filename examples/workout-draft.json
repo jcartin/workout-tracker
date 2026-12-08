@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "date": null,
+  "source": "Goblet squat\n2X8-10",
+  "blocks": [
+    {
+      "name": "Block A",
+      "exercises": [
+        {
+          "name": "Goblet squat",
+          "lines": [
+            1
+          ],
+          "sets": [
+            {
+              "kind": "working",
+              "unit": "reps",
+              "amount": {
+                "min": 8,
+                "max": 10
+              },
+              "lines": [
+                2
+              ]
+            },
+            {
+              "kind": "working",
+              "unit": "reps",
+              "amount": {
+                "min": 8,
+                "max": 10
+              },
+              "lines": [
+                2
+              ]
+            }
+          ],
+          "cues": [],
+          "ramps": [],
+          "rest": []
+        }
+      ]
+    }
+  ],
+  "notes": [],
+  "unresolved": [],
+  "circuits": []
+}

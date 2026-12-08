@@ -1,0 +1,4 @@
+{
+  "account": "<ACCOUNT_ID>",
+  "lambdaKeyArn": "arn:aws:kms:us-east-2:<ACCOUNT_ID>:key/<KEY_ID>"
+}

@@ -1,0 +1,235 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Personal workout log in Ohio
+Parameters:
+  LambdaKeyArn:
+    Type: String
+    Description: Regional AWS-managed Lambda encryption key
+Resources:
+  Database:
+    Type: AWS::DSQL::Cluster
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      DeletionProtectionEnabled: true
+      Tags: [{Key: Name, Value: workout-log}]
+  Pool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: workout-log
+      UserPoolTier: LITE
+      AdminCreateUserConfig: {AllowAdminCreateUserOnly: true}
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      UsernameConfiguration: {CaseSensitive: false}
+      AccountRecoverySetting:
+        RecoveryMechanisms: [{Name: verified_email, Priority: 1}]
+  LoginDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Sub 'workout-log-${AWS::AccountId}'
+      UserPoolId: !Ref Pool
+  Assets:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'workout-web-${AWS::AccountId}-${AWS::Region}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls: {Rules: [{ObjectOwnership: BucketOwnerEnforced}]}
+  OriginAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: workout-app-assets
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  Website:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: Workout app
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: workout
+            DomainName: !GetAtt Assets.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginAccess.Id
+            S3OriginConfig: {OriginAccessIdentity: ''}
+        DefaultCacheBehavior:
+          TargetOriginId: workout
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          # Honor per-object cache headers; config and index must revalidate.
+          ForwardedValues: {QueryString: false, Cookies: {Forward: none}}
+          MinTTL: 0
+          DefaultTTL: 0
+          MaxTTL: 31536000
+  AssetsPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Assets
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource: !Sub '${Assets.Arn}/*'
+            Condition: {StringEquals: {'AWS:SourceArn': !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${Website}'}}
+  BrowserClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Pool
+      ClientName: workout-browser
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: [!Sub 'https://${Website.DomainName}/']
+      LogoutURLs: [!Sub 'https://${Website.DomainName}/']
+      PreventUserExistenceErrors: ENABLED
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: /aws/lambda/workout-api, RetentionInDays: 7}
+  Runtime:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: 'sts:AssumeRole'}]
+      Policies:
+        - PolicyName: WorkoutDatabaseAndLogsOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - {Effect: Deny, NotAction: ['dsql:DbConnect','logs:CreateLogStream','logs:PutLogEvents','kms:Decrypt'], Resource: '*'}
+              - {Effect: Deny, Action: 'kms:Decrypt', NotResource: !Ref LambdaKeyArn}
+              - {Effect: Deny, Action: 'kms:Decrypt', Resource: '*', Condition: {StringNotEquals: {'kms:EncryptionContext:aws:lambda:FunctionArn': !Sub 'arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:workout-api'}}}
+              - {Effect: Allow, Action: 'dsql:DbConnect', Resource: !GetAtt Database.ResourceArn}
+              - {Effect: Allow, Action: ['logs:CreateLogStream','logs:PutLogEvents'], Resource: !GetAtt LogGroup.Arn}
+  Handler:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: workout-api
+      Runtime: nodejs22.x
+      Handler: handler.handler
+      MemorySize: 256
+      Timeout: 25
+      Role: !GetAtt Runtime.Arn
+      Environment:
+        Variables:
+          DSQL_ENDPOINT: !GetAtt Database.Endpoint
+          NODE_EXTRA_CA_CERTS: /var/runtime/ca-cert.pem
+          WORKOUT_API: !GetAtt Http.ApiEndpoint
+          WORKOUT_WEB: !Sub 'https://${Website.DomainName}'
+          POOL_ID: !Ref Pool
+          POOL_ISSUER: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${Pool}'
+          CONNECTOR_CLIENT: !Ref ConnectorClient
+          BROWSER_CLIENT: !Ref BrowserClient
+      Code: {ZipFile: 'exports.handler = async () => ({statusCode:503,body:"Release pending"});'}
+  Http:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: workout-api
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: [!Sub 'https://${Website.DomainName}']
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET, PUT]
+  Auth:
+    Type: AWS::ApiGatewayV2::Authorizer
+    Properties:
+      ApiId: !Ref Http
+      Name: workout-users
+      AuthorizerType: JWT
+      IdentitySource: ['$request.header.Authorization']
+      JwtConfiguration:
+        Audience: [!Ref BrowserClient]
+        Issuer: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${Pool}'
+  Integration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref Http
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Handler.Arn
+      PayloadFormatVersion: '2.0'
+  ListRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref Http, RouteKey: 'GET /workouts', Target: !Sub 'integrations/${Integration}', AuthorizationType: JWT, AuthorizerId: !Ref Auth}
+  GetRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref Http, RouteKey: 'GET /workouts/{id}', Target: !Sub 'integrations/${Integration}', AuthorizationType: JWT, AuthorizerId: !Ref Auth}
+  PutRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref Http, RouteKey: 'PUT /workouts/{id}', Target: !Sub 'integrations/${Integration}', AuthorizationType: JWT, AuthorizerId: !Ref Auth}
+  DraftScope:
+    Type: AWS::Cognito::UserPoolResourceServer
+    Properties:
+      UserPoolId: !Ref Pool
+      Identifier: !Sub '${Http.ApiEndpoint}/mcp'
+      Name: Workout drafts
+      Scopes: [{ScopeName: create, ScopeDescription: Create private workout drafts}]
+  ConnectorClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref Pool
+      ClientName: workout-claude
+      GenerateSecret: false
+      ExplicitAuthFlows: [ALLOW_REFRESH_TOKEN_AUTH]
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [!Sub '${DraftScope}/create']
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs: ['https://claude.ai/api/mcp/auth_callback']
+      PreventUserExistenceErrors: ENABLED
+  McpRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref Http, RouteKey: 'ANY /mcp', Target: !Sub 'integrations/${Integration}'}
+  DraftRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref Http, RouteKey: 'GET /drafts/{id}', Target: !Sub 'integrations/${Integration}', AuthorizationType: JWT, AuthorizerId: !Ref Auth}
+  ResourceRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref Http, RouteKey: 'GET /.well-known/oauth-protected-resource/mcp', Target: !Sub 'integrations/${Integration}'}
+  RootResourceRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties: {ApiId: !Ref Http, RouteKey: 'GET /.well-known/oauth-protected-resource', Target: !Sub 'integrations/${Integration}'}
+  Stage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref Http
+      StageName: '$default'
+      AutoDeploy: true
+      DefaultRouteSettings: {ThrottlingRateLimit: 10, ThrottlingBurstLimit: 20}
+  ApiPermission:
+    Type: AWS::Lambda::Permission
+    Properties: {FunctionName: !Ref Handler, Action: 'lambda:InvokeFunction', Principal: apigateway.amazonaws.com, SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Http}/*/*/workouts*'}
+  DraftPermission:
+    Type: AWS::Lambda::Permission
+    Properties: {FunctionName: !Ref Handler, Action: 'lambda:InvokeFunction', Principal: apigateway.amazonaws.com, SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Http}/*/GET/drafts/*'}
+  McpPermission:
+    Type: AWS::Lambda::Permission
+    Properties: {FunctionName: !Ref Handler, Action: 'lambda:InvokeFunction', Principal: apigateway.amazonaws.com, SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Http}/*/*/mcp'}
+  MetadataPermission:
+    Type: AWS::Lambda::Permission
+    Properties: {FunctionName: !Ref Handler, Action: 'lambda:InvokeFunction', Principal: apigateway.amazonaws.com, SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Http}/*/GET/.well-known/oauth-protected-resource*'}
+Outputs:
+  ConnectorClientId: {Value: !Ref ConnectorClient}
+  Web: {Value: !Sub 'https://${Website.DomainName}'}
+  Bucket: {Value: !Ref Assets}
+  Api: {Value: !GetAtt Http.ApiEndpoint}
+  Issuer: {Value: !Sub 'https://cognito-idp.${AWS::Region}.amazonaws.com/${Pool}'}
+  ClientId: {Value: !Ref BrowserClient}
+  Domain: {Value: !Sub 'https://${LoginDomain}.auth.${AWS::Region}.amazoncognito.com'}
+  DbHost: {Value: !GetAtt Database.Endpoint}
+  RuntimeArn: {Value: !GetAtt Runtime.Arn}
+  PoolId: {Value: !Ref Pool}

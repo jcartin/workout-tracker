@@ -1,0 +1,76 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyUnrelatedActions",
+      "Effect": "Deny",
+      "NotAction": [
+        "s3:ListBucket",
+        "s3:PutObject",
+        "lambda:GetFunctionConfiguration",
+        "lambda:UpdateFunctionCode"
+      ],
+      "Resource": "*"
+    },
+    {
+      "Sid": "DenyOtherResources",
+      "Effect": "Deny",
+      "Action": "*",
+      "NotResource": [
+        "arn:aws:s3:::workout-web-<ACCOUNT_ID>-us-east-2",
+        "arn:aws:s3:::workout-web-<ACCOUNT_ID>-us-east-2/*",
+        "arn:aws:lambda:us-east-2:<ACCOUNT_ID>:function:workout-api",
+        "arn:aws:lambda:us-east-2:<ACCOUNT_ID>:function:workout-api:$LATEST"
+      ]
+    },
+    {
+      "Sid": "DenyOutsideOhio",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": {
+          "aws:RequestedRegion": "us-east-2"
+        }
+      }
+    },
+    {
+      "Sid": "OwnFrontendBucketOnly",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket"
+      ],
+      "Resource": "arn:aws:s3:::workout-web-<ACCOUNT_ID>-us-east-2",
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "<ACCOUNT_ID>"
+        }
+      }
+    },
+    {
+      "Sid": "UploadFrontend",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::workout-web-<ACCOUNT_ID>-us-east-2/*",
+      "Condition": {
+        "StringEquals": {
+          "s3:ResourceAccount": "<ACCOUNT_ID>"
+        }
+      }
+    },
+    {
+      "Sid": "DeployWorkoutApiCode",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:GetFunctionConfiguration",
+        "lambda:UpdateFunctionCode"
+      ],
+      "Resource": [
+        "arn:aws:lambda:us-east-2:<ACCOUNT_ID>:function:workout-api",
+        "arn:aws:lambda:us-east-2:<ACCOUNT_ID>:function:workout-api:$LATEST"
+      ]
+    }
+  ]
+}
