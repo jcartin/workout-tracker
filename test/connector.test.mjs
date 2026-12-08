@@ -50,6 +50,12 @@ test("authenticated MCP tool creates owner-only, retry-safe drafts that open in 
         .statusCode,
       401,
     );
+    const { aud, ...noAud } = claims;
+    assert.equal(
+      (await call({ method: "tools/list" }, noAud)).statusCode,
+      200,
+      "Cognito classic hosted UI issues access tokens without aud",
+    );
     assert.equal(
       (await call({ method: "tools/list" }, { ...claims, scope: "openid" }))
         .statusCode,
