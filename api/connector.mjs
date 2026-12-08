@@ -105,7 +105,12 @@ export async function connector(event, connect, c, verify = verifyAccess) {
     const token = headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
     if (!token) throw Error();
     claims = await verify(token, c);
-    if (claims.aud !== resource || !claims.sub) throw Error();
+    // Cognito only sets aud when the pool uses managed login and the client sends
+    // `resource`; the classic hosted UI omits it. The verifier already pins
+    // client_id to the connector client, and the scope below is specific to this
+    // resource server, so a missing aud is accepted but a different one is not.
+    if ((claims.aud !== undefined && claims.aud !== resource) || !claims.sub)
+      throw Error();
   } catch {
     return json(
       401,
