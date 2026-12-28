@@ -64,8 +64,16 @@ export function startSession(root, store, logout, {draftId,api} = {}) {
     };
   }
 
+  // Matches the top of the workout dropdown, which lists the latest date first.
+  function newest(workouts) {
+    return workouts.reduce(
+      (best, w, i) => (w.date > workouts[best].date ? i : best),
+      0,
+    );
+  }
+
   let db = store.workouts,
-    selected = 0,
+    selected = newest(db),
     view = db.length ? "session" : "importer",
     draft = "",
     draftDate = today(),
@@ -91,12 +99,10 @@ export function startSession(root, store, logout, {draftId,api} = {}) {
   store.onUpdate = () => {
     const previous = db[selected];
     db = store.workouts;
-    selected = Math.max(
-      0,
-      db.findIndex(
-        (w) => previous?.source === w.source && previous?.date === w.date,
-      ),
+    const current = db.findIndex(
+      (w) => previous?.source === w.source && previous?.date === w.date,
     );
+    selected = current < 0 ? newest(db) : current;
     if (db[selected] && closureDate(db[selected])) editor = null;
     if (!editor && !preview) render();
   };
@@ -1002,7 +1008,7 @@ export function startSession(root, store, logout, {draftId,api} = {}) {
             )
               db.push(w);
           }
-          selected = 0;
+          selected = newest(db);
           editor = null;
           view = "session";
 
